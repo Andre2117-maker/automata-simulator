@@ -20,6 +20,7 @@ interface GraphProps {
   onConnectEdge: (connection: Connection) => void;
   onEdgeUpdate?: (oldEdge: Edge, newConnection: Connection) => void;
   onEdgeClick?: (event: React.MouseEvent, edge: Edge) => void;
+  onEdgesDelete?: (edges: Edge[]) => void; // NOVO: Evento de deletar
   nodeTypes?: NodeTypes;
   edgeTypes?: EdgeTypes;
 }
@@ -30,22 +31,20 @@ export function AutomatonGraph({
   onConnectEdge,
   onEdgeUpdate,
   onEdgeClick,
+  onEdgesDelete,
   nodeTypes,
   edgeTypes,
 }: GraphProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
-  // A MÁGICA ACONTECE AQUI: Lembra a posição arrastada pelo usuário!
+  // Lembra a posição arrastada pelo usuário
   useEffect(() => {
     setNodes((currentNodes) =>
       initialNodes.map((newInitialNode) => {
-        // Tenta achar o nó que já está na tela
         const existingNode = currentNodes.find(
           (n) => n.id === newInitialNode.id,
         );
-
-        // Se ele já existe, atualiza as cores/bordas, mas MANTÉM a posição atual
         if (existingNode) {
           return { ...newInitialNode, position: existingNode.position };
         }
@@ -73,7 +72,7 @@ export function AutomatonGraph({
   );
 
   return (
-    <div className="graph-container">
+    <div className="graph-container" style={{ touchAction: "none" }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -84,11 +83,12 @@ export function AutomatonGraph({
         onConnect={onConnect}
         onEdgeUpdate={onEdgeUpdateHandler}
         onEdgeClick={onEdgeClick}
+        onEdgesDelete={onEdgesDelete} // Conectando o evento do teclado!
         connectionMode={ConnectionMode.Loose}
-        panOnDrag={true} /* Garante que 1 dedo move a câmera do gráfico */
-        panOnScroll={false} /* Tem que ser FALSE, senão ele desativa o toque! */
+        panOnDrag={true}
+        panOnScroll={false}
         zoomOnPinch={true}
-        fitView // Agora o fitView só centraliza na primeira vez que a página carrega!
+        fitView
       >
         <Background />
         <Controls />

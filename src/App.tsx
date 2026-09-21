@@ -17,7 +17,7 @@ import {
 import "./App.css";
 
 // ==========================================
-// 1. NÓ CUSTOMIZADO COM 8 PONTOS (SAÍDA E ENTRADA SEPARADOS)
+// 1. NÓ CUSTOMIZADO COM 8 PONTOS
 // ==========================================
 const StateNode = ({ data, selected }: any) => {
   return (
@@ -25,7 +25,6 @@ const StateNode = ({ data, selected }: any) => {
       style={data.style}
       className={`state-node ${selected ? "selected" : ""}`}
     >
-      {/* TOPO */}
       <Handle
         type="source"
         position={Position.Top}
@@ -43,7 +42,6 @@ const StateNode = ({ data, selected }: any) => {
         title="Entrada"
       />
 
-      {/* DIREITA */}
       <Handle
         type="source"
         position={Position.Right}
@@ -61,7 +59,6 @@ const StateNode = ({ data, selected }: any) => {
         title="Entrada"
       />
 
-      {/* BAIXO (Invertidos para alinhamento geométrico perfeito com o topo) */}
       <Handle
         type="source"
         position={Position.Bottom}
@@ -79,7 +76,6 @@ const StateNode = ({ data, selected }: any) => {
         title="Entrada"
       />
 
-      {/* ESQUERDA (Invertidos para alinhamento perfeito com a direita) */}
       <Handle
         type="source"
         position={Position.Left}
@@ -103,7 +99,7 @@ const StateNode = ({ data, selected }: any) => {
 };
 
 // ==========================================
-// 2. LINHA CUSTOMIZADA (BALÃO INTELIGENTE)
+// 2. LINHA CUSTOMIZADA
 // ==========================================
 const SelfLoopEdge = ({
   id,
@@ -121,9 +117,8 @@ const SelfLoopEdge = ({
   let c1Y = sourceY;
   let c2X = targetX;
   let c2Y = targetY;
-  const offset = 70; // Tamanho do balão
+  const offset = 70;
 
-  // Empurra os pontos de curva baseado no lado que eles estão
   if (sourcePosition === Position.Top) {
     c1Y -= offset;
     c1X -= 30;
@@ -153,8 +148,6 @@ const SelfLoopEdge = ({
   }
 
   const edgePath = `M ${sourceX},${sourceY} C ${c1X},${c1Y} ${c2X},${c2Y} ${targetX},${targetY}`;
-
-  // Fórmula matemática perfeita da curva Bezier para colocar o texto exatamente no meio
   const labelX = 0.125 * sourceX + 0.375 * c1X + 0.375 * c2X + 0.125 * targetX;
   const labelY = 0.125 * sourceY + 0.375 * c1Y + 0.375 * c2Y + 0.125 * targetY;
 
@@ -190,19 +183,15 @@ const nodeTypes = { stateNode: StateNode };
 const edgeTypes = { selfLoop: SelfLoopEdge };
 
 export default function App() {
-  const [statesStr, setStatesStr] = useState("q0, q1, q2");
-  const [alphabetStr, setAlphabetStr] = useState("a, b");
-  const [initialState, setInitialState] = useState("q0");
-  const [finalsStr, setFinalsStr] = useState("q2");
+  // Caixas começando vazias para o usuário montar do zero
+  const [statesStr, setStatesStr] = useState("");
+  const [alphabetStr, setAlphabetStr] = useState("");
+  const [initialState, setInitialState] = useState("");
+  const [finalsStr, setFinalsStr] = useState("");
 
   const [transitions, setTransitions] = useState<
     Record<string, Record<string, string>>
-  >({
-    q0: { a: "q1", b: "q0" },
-    q1: { a: "q1", b: "q2" },
-    q2: { a: "q2", b: "q2" },
-  });
-
+  >({});
   const [edgeRoutes, setEdgeRoutes] = useState<
     Record<string, { sourceHandle: string; targetHandle: string }>
   >({});
@@ -226,13 +215,7 @@ export default function App() {
     .filter(Boolean);
 
   const dfa: DFA = useMemo(
-    () => ({
-      states,
-      alphabet,
-      initial: initialState,
-      finals,
-      transitions,
-    }),
+    () => ({ states, alphabet, initial: initialState, finals, transitions }),
     [states, alphabet, initialState, finals, transitions],
   );
 
@@ -287,7 +270,6 @@ export default function App() {
       const isBackwards = states.indexOf(from) > states.indexOf(to);
       const route = edgeRoutes[key];
 
-      // Lógica padrão se o usuário não tiver arrastado
       const sHandle = route
         ? route.sourceHandle
         : isSelfLoop
@@ -391,7 +373,7 @@ export default function App() {
 
     const currentSymbols = edge.label as string;
     const newSymbolsStr = window.prompt(
-      `Editar transição de ${edge.source} ➔ ${edge.target}.\nQuais letras ativam essa rota? (separadas por vírgula)\n\nAlfabeto disponível: ${alphabet.join(", ")}`,
+      `Editar transição de ${edge.source} ➔ ${edge.target}.\nQuais letras ativam essa rota? (separadas por vírgula)\nDeixe em branco para DELETAR a linha.\n\nAlfabeto disponível: ${alphabet.join(", ")}`,
       currentSymbols,
     );
 
@@ -400,6 +382,22 @@ export default function App() {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+
+      // Se apagar tudo no prompt, deleta a linha
+      if (newSymbols.length === 0) {
+        setTransitions((prev) => {
+          const next = JSON.parse(JSON.stringify(prev));
+          const oldSymbols = currentSymbols.split(",").map((s) => s.trim());
+          oldSymbols.forEach((sym) => {
+            if (next[edge.source!] && next[edge.source!][sym] === edge.target) {
+              delete next[edge.source!][sym];
+            }
+          });
+          return next;
+        });
+        return;
+      }
+
       const invalid = newSymbols.filter((s) => !alphabet.includes(s));
       if (invalid.length > 0) {
         alert(
@@ -428,6 +426,24 @@ export default function App() {
     }
   };
 
+  // Função disparada ao selecionar a linha e apertar Backspace ou Delete
+  const handleEdgesDelete = (edgesToRemove: Edge[]) => {
+    setTransitions((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+
+      edgesToRemove.forEach((edge) => {
+        const symbols = (edge.label as string).split(",").map((s) => s.trim());
+        symbols.forEach((sym) => {
+          if (next[edge.source!] && next[edge.source!][sym] === edge.target) {
+            delete next[edge.source!][sym];
+          }
+        });
+      });
+
+      return next;
+    });
+  };
+
   return (
     <div className="app-container">
       <header className="app-header">
@@ -448,6 +464,7 @@ export default function App() {
               value={statesStr}
               onChange={(e) => setStatesStr(e.target.value)}
               className="input-field"
+              placeholder="Ex: q0, q1"
             />
           </div>
           <div className="input-group">
@@ -457,6 +474,7 @@ export default function App() {
               value={alphabetStr}
               onChange={(e) => setAlphabetStr(e.target.value)}
               className="input-field"
+              placeholder="Ex: a, b"
             />
           </div>
           <div className="input-group">
@@ -466,6 +484,9 @@ export default function App() {
               onChange={(e) => setInitialState(e.target.value)}
               className="input-field"
             >
+              <option value="" disabled>
+                Selecione...
+              </option>
               {states.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -480,6 +501,7 @@ export default function App() {
               value={finalsStr}
               onChange={(e) => setFinalsStr(e.target.value)}
               className="input-field"
+              placeholder="Ex: q1"
             />
           </div>
         </div>
@@ -487,6 +509,11 @@ export default function App() {
         <div className="input-group">
           <label>Tabela de Transições</label>
           <div className="transitions-wrapper">
+            {states.length === 0 && (
+              <span className="empty-text">
+                Adicione estados acima para ver a tabela.
+              </span>
+            )}
             {states.map((state) => (
               <div key={state} className="transition-card">
                 <strong>De: {state}</strong>
@@ -496,6 +523,11 @@ export default function App() {
                     margin: "0.5rem 0",
                   }}
                 />
+                {alphabet.length === 0 && (
+                  <span className="empty-text" style={{ fontSize: "0.85rem" }}>
+                    Defina o alfabeto.
+                  </span>
+                )}
                 {alphabet.map((sym) => (
                   <div key={sym} className="transition-row">
                     Lendo <b>{sym}</b> →
@@ -516,7 +548,6 @@ export default function App() {
       </section>
 
       <div style={{ position: "relative" }}>
-        {/* A Legenda Flutuante */}
         <div className="graph-legend">
           <div className="legend-item">
             <div className="legend-source"></div> Puxar linha (Saída)
@@ -526,13 +557,13 @@ export default function App() {
           </div>
         </div>
 
-        {/* O Gráfico */}
         <AutomatonGraph
           initialNodes={initialNodes}
           initialEdges={initialEdges}
           onConnectEdge={handleEdgeConnect}
           onEdgeUpdate={handleEdgeUpdate}
           onEdgeClick={handleEdgeClick}
+          onEdgesDelete={handleEdgesDelete}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
         />
@@ -597,15 +628,23 @@ export default function App() {
 
       <div className="side-by-side">
         <div className="card">
-          <h3>Palavras da Expressão</h3>
-          {!input || analysis.error ? (
-            <span className="empty-text">Aguardando expressão válida...</span>
+          <h3>Palavras do AFD</h3>
+          {!initialState ? (
+            <span className="empty-text">
+              ⚠️ Selecione o Estado Inicial no painel acima para iniciar os
+              testes!
+            </span>
+          ) : !analysis.dfaAccepted || analysis.dfaAccepted.length === 0 ? (
+            <span className="empty-text">
+              ⚠️ O AFD atual não aceita nenhuma palavra. Verifique se as setas
+              chegam no estado final!
+            </span>
           ) : (
             <div className="word-tags">
-              {analysis.userAccepted.slice(0, 20).map((w) => (
+              {analysis.dfaAccepted.slice(0, 20).map((w) => (
                 <span
                   key={w}
-                  className={`tag ${analysis.extra.includes(w) ? "tag-extra" : "tag-success"}`}
+                  className={`tag ${input && analysis.missing?.includes(w) ? "tag-missing" : "tag-success"}`}
                 >
                   {w === "" ? "ε" : w}
                 </span>
@@ -616,7 +655,16 @@ export default function App() {
 
         <div className="card">
           <h3>Palavras do AFD</h3>
-          {analysis.dfaAccepted.length === 0 ? (
+          {!initialState ? (
+            <span className="empty-text">
+              ⚠️ Selecione o Estado Inicial no painel acima para iniciar os
+              testes!
+            </span>
+          ) : !input || analysis.error ? (
+            <span className="empty-text">
+              Aguardando expressão válida para gerar a comparação...
+            </span>
+          ) : analysis.dfaAccepted.length === 0 ? (
             <span className="empty-text">
               ⚠️ O AFD atual não aceita nenhuma palavra. Verifique se as setas
               chegam no estado final!
